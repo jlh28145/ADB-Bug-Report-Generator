@@ -192,11 +192,6 @@ class FakeProfileClient(ADBClient):
             "command -v ifconfig >/dev/null 2>&1 && echo available": "",
             "command -v ip >/dev/null 2>&1 && echo available": "available",
             "command -v top >/dev/null 2>&1 && echo available": "available",
-            (
-                "test -d '/sdcard/Android/data/org.mavlink.qgroundcontrol/files/PDW_GCS' "
-                "&& echo exists"
-            ): "",
-            "test -d '/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS' && echo exists": "exists",
         }
         from adb_bug_report_generator.adb import ADBCommandResult
 
@@ -219,6 +214,6 @@ def test_get_device_profile_builds_expected_metadata():
     assert profile.is_emulator is True
     assert profile.is_boot_completed is True
     assert profile.is_rooted is True
-    assert profile.accessible_paths == ("/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS",)
+    assert profile.accessible_paths == ()
     assert profile.available_commands["ip"] is True
     assert profile.available_commands["bugreport"] is False
