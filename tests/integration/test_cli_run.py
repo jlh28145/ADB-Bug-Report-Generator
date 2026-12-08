@@ -342,7 +342,7 @@ def test_unsafe_remote_media_listing_cannot_escape_requested_directory(tmp_path)
     class UnsafeListingClient(FakeADBClient):
         def shell_text(self, command, device=None):
             if command.startswith("ls -t /sdcard/Movies"):
-                return "../secret\\nscreen-001.mp4"
+                return "../secret\nscreen-001.mp4"
             return super().shell_text(command, device=device)
 
     args = build_args(tmp_path, include_media=True)
