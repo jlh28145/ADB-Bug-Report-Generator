@@ -2,9 +2,10 @@
 
 import json
 import logging
-import pytest
 from types import SimpleNamespace
 from zipfile import ZipFile
+
+import pytest
 
 from adb_bug_report_generator.cli import format_operator_error, main, run
 from adb_bug_report_generator.exceptions import AdbCommandError
