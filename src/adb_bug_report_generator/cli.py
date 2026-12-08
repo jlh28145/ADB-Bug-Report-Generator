@@ -447,7 +447,7 @@ def _validate_cli_inputs(args):
 
 def _is_safe_package_name(package):
     return isinstance(package, str) and len(package) <= 255 and bool(
-        re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+", package)
+        re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", package)
     )
 
 
