@@ -16,6 +16,7 @@ class FakeADBClient:
 
     def __init__(self):
         self.pulled = []
+        self.shell_commands = []
 
     def list_devices(self):
         return ["emulator-5554"]
@@ -24,12 +25,12 @@ class FakeADBClient:
         return [{"serial": serial, "state": "device"} for serial in self.list_devices()]
 
     def shell_text(self, command, device=None):
+        self.shell_commands.append(command)
         responses = {
-            (
-                "test -d '/sdcard/Android/data/org.mavlink.qgroundcontrol/files/PDW_GCS' "
-                "&& echo exists"
-            ): "",
-            "test -d '/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS' && echo exists": "",
+            "test -d /sdcard/Android/data/com.example.app/files/Logs && echo exists": "exists",
+            "ls -t /sdcard/Android/data/com.example.app/files/Logs | head -n 2": (
+                "app-log-001.txt\\napp-log-002.txt"
+            ),
             "getprop ro.product.model": "Pixel 8",
             "getprop ro.product.manufacturer": "Google",
             "getprop ro.build.version.release": "14",
@@ -49,11 +50,9 @@ class FakeADBClient:
             "ls -p /sdcard/Pictures": "photo-001.jpg\nScreenshots/\n",
             "ls -p /sdcard/Movies": "screen-archive.mp4\nmovie-001.mp4\n",
             "ls -t /sdcard/Movies | grep '^screen-' | head -n 2": "screen-001.mp4\nscreen-002.mp4",
-            "ls -t /sdcard/Documents/Navsuite | head -n 2": "navsuite.log",
             "logcat -d": "fake logcat",
             "getprop": "[ro.build.version.release]: [14]",
-            "dumpsys meminfo ai.pdw.gcs": "meminfo ai.pdw.gcs",
-            "dumpsys meminfo org.mavlink.qgroundcontrol": "meminfo qgc",
+            "dumpsys meminfo com.example.app": "meminfo com.example.app",
             "dumpsys package com.example.app": "Package [com.example.app] (12345)",
             "pidof com.example.app": "4321",
             "top -n 1": "cpu usage",
