@@ -133,9 +133,7 @@ def get_application_directories(client, device, requested=()):
     """Probe only explicitly requested, previously validated application paths."""
     existing_dirs = []
     for directory in requested:
-        result = _shell_result(
-            client, f"test -d {shlex.quote(directory)} && echo exists", device
-        )
+        result = _shell_result(client, f"test -d {shlex.quote(directory)} && echo exists", device)
         if result == "exists":
             existing_dirs.append(directory)
     return existing_dirs
@@ -181,8 +179,11 @@ def pull_directory(client, directory, dest_dir, device, output=None):
             continue
         if not _safe_remote_entry(name):
             results.append(
-                ArtifactResult(name="pull:invalid_entry", status="skipped",
-                               detail="Unsafe remote directory entry was ignored.")
+                ArtifactResult(
+                    name="pull:invalid_entry",
+                    status="skipped",
+                    detail="Unsafe remote directory entry was ignored.",
+                )
             )
             continue
 
@@ -228,8 +229,11 @@ def pull_recent_files(
     for recent_file in recent_files.splitlines():
         if not _safe_remote_entry(recent_file):
             results.append(
-                ArtifactResult(name="pull:invalid_entry", status="skipped",
-                               detail="Unsafe recent-file entry was ignored.")
+                ArtifactResult(
+                    name="pull:invalid_entry",
+                    status="skipped",
+                    detail="Unsafe recent-file entry was ignored.",
+                )
             )
             continue
         safe_filename = sanitize_filename_component(recent_file)
