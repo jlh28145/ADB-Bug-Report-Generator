@@ -23,7 +23,6 @@ class FakeProfileClient:
             "command -v ifconfig >/dev/null 2>&1 && echo available": "",
             "command -v ip >/dev/null 2>&1 && echo available": "available",
             "command -v top >/dev/null 2>&1 && echo available": "available",
-
         }
         return responses.get(command, "")
 
