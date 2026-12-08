@@ -23,11 +23,6 @@ class FakeProfileClient:
             "command -v ifconfig >/dev/null 2>&1 && echo available": "",
             "command -v ip >/dev/null 2>&1 && echo available": "available",
             "command -v top >/dev/null 2>&1 && echo available": "available",
-            (
-                "test -d '/sdcard/Android/data/org.mavlink.qgroundcontrol/files/PDW_GCS' "
-                "&& echo exists"
-            ): "",
-            "test -d '/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS' && echo exists": "exists",
         }
         return responses.get(command, "")
 
@@ -43,33 +38,40 @@ def test_detect_device_profile_collects_capabilities():
     assert profile.is_emulator is True
     assert profile.is_boot_completed is True
     assert profile.is_rooted is True
-    assert profile.accessible_paths == ("/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS",)
+    assert profile.accessible_paths == ()
     assert profile.available_commands["getprop"] is True
     assert profile.available_commands["bugreport"] is False
 
 
 class ProbeFriendlyClient:
+    def __init__(self):
+        self.probed = []
+
     def run_shell_command(self, command, device=None, allow_failure=False):
-        responses = {
-            (
-                "test -d '/sdcard/Android/data/org.mavlink.qgroundcontrol/files/PDW_GCS' "
-                "&& echo exists"
-            ): ("", 1),
-            "test -d '/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS' && echo exists": (
-                "exists",
-                0,
-            ),
-        }
-        stdout, returncode = responses.get(command, ("", 1))
+        self.probed.append(command)
+        path = "/sdcard/Android/data/com.example.app/files/Logs"
+        success = command == f"test -d {path} && echo exists"
         return ADBCommandResult(
             command=("adb", "shell", "sh", "-c", command),
-            stdout=stdout,
+            stdout="exists" if success else "",
             stderr="",
-            returncode=returncode,
+            returncode=0 if success else 1,
         )
 
 
-def test_detect_accessible_paths_tolerates_missing_directories():
-    paths = detect_accessible_paths(ProbeFriendlyClient(), "device-1234")
+def test_detect_accessible_paths_never_probes_by_default():
+    client = ProbeFriendlyClient()
+    assert detect_accessible_paths(client, "device-1234") == []
+    assert client.probed == []
 
-    assert paths == ["/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS"]
+
+def test_detect_accessible_paths_tolerates_missing_explicit_directories():
+    client = ProbeFriendlyClient()
+    requested = [
+        "/sdcard/Android/data/com.example.app/files/Missing",
+        "/sdcard/Android/data/com.example.app/files/Logs",
+    ]
+    paths = detect_accessible_paths(client, "device-1234", requested=requested)
+
+    assert paths == [requested[1]]
+    assert len(client.probed) == 2

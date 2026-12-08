@@ -1,8 +1,7 @@
 """Device capability detection and compatibility helpers."""
 
+import shlex
 from dataclasses import asdict, dataclass
-
-from adb_bug_report_generator.collector import APPLICATION_DIRECTORIES
 
 KNOWN_COMMANDS = (
     "getprop",
@@ -45,7 +44,8 @@ def detect_device_profile(client, serial):
     is_emulator = serial.startswith("emulator-") or emulator_property == "1"
     is_boot_completed = detect_boot_completed(client, serial)
     is_rooted = detect_root(client, serial)
-    accessible_paths = tuple(detect_accessible_paths(client, serial))
+    # Never probe third-party application storage during ordinary device profiling.
+    accessible_paths = ()
     available_commands = {name: command_exists(client, name, serial) for name in KNOWN_COMMANDS}
 
     return DeviceProfile(
@@ -100,10 +100,11 @@ def detect_boot_completed(client, serial):
     return sys_boot == "1" or dev_boot == "1"
 
 
-def detect_accessible_paths(client, serial):
+def detect_accessible_paths(client, serial, requested=()):
+    """Probe only caller-authorized directories; the default is no application probes."""
     paths = []
-    for path in APPLICATION_DIRECTORIES:
-        exists = _probe_shell_text(client, f"test -d '{path}' && echo exists", serial)
+    for path in requested:
+        exists = _probe_shell_text(client, f"test -d {shlex.quote(path)} && echo exists", serial)
         if exists == "exists":
             paths.append(path)
     return paths

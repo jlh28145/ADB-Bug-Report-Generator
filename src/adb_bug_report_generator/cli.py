@@ -1,6 +1,7 @@
 """CLI entry point."""
 
 import argparse
+import re
 import shlex
 
 from adb_bug_report_generator.adb import ADBClient
@@ -102,6 +103,17 @@ def parse_args():
         help="Collect optional diagnostics for a specific Android package.",
     )
     parser.add_argument(
+        "--app-log-dir",
+        help="Collect recent files only from this explicit directory under --package's app files.",
+    )
+    parser.add_argument(
+        "--include-media",
+        action="store_true",
+        help=(
+            "Explicitly permit recent screen recordings and (unless simplified) broad media pulls."
+        ),
+    )
+    parser.add_argument(
         "--allow-emulator",
         action="store_true",
         help="Allow execution against an Android emulator target.",
@@ -177,6 +189,8 @@ def run(args, logger, client=None, prompt=input, device_prompt=input):
         include_device_info=args.include_device_info,
         include_bugreport=args.include_bugreport,
         package=args.package,
+        app_log_dir=getattr(args, "app_log_dir", None),
+        include_media=getattr(args, "include_media", False),
         device=args.device,
         incident_summary=args.incident_summary,
         include_protected_paths=args.include_protected_paths,
@@ -210,24 +224,53 @@ def run(args, logger, client=None, prompt=input, device_prompt=input):
     log_specs = filter_log_specs(options)
     _validate_device_constraints(options, device_profile, log_specs)
 
-    app_directories = list(device_profile.accessible_paths) or get_application_directories(
-        client, selected_device
+    app_directories = get_application_directories(
+        client,
+        selected_device,
+        (options.app_log_dir,) if options.app_log_dir else (),
     )
-    recent_file_commands = build_recent_file_commands(app_directories)
+    recent_file_commands = build_recent_file_commands(
+        app_directories, include_media=options.include_media
+    )
 
-    if not app_directories:
-        logger.info("No valid application directories found.")
+    if options.app_log_dir and not app_directories:
+        logger.info("Requested application log directory not found on this device.")
 
     user_summary = _resolve_incident_summary(options, prompt, logger)
     artifact_results = []
 
-    if not options.simplified:
+    if options.include_media and not options.simplified:
         for directory in DIRECTORIES_TO_PULL:
             artifact_results.extend(
                 pull_directory(
                     client, directory, paths.report_dir, selected_device, output=logger.info
                 )
             )
+
+    if not options.include_media:
+        artifact_results.append(
+            ArtifactResult(
+                name="media_collection",
+                status="skipped",
+                detail="Media collection was not requested (--include-media).",
+            )
+        )
+    if options.app_log_dir and not app_directories:
+        artifact_results.append(
+            ArtifactResult(
+                name="application_logs",
+                status="skipped",
+                detail="Requested application log directory was not accessible.",
+            )
+        )
+    elif not options.app_log_dir:
+        artifact_results.append(
+            ArtifactResult(
+                name="application_logs",
+                status="skipped",
+                detail="No application log directory was requested (--app-log-dir).",
+            )
+        )
 
     for directory, ls_command in recent_file_commands:
         artifact_results.extend(
@@ -318,6 +361,8 @@ def run(args, logger, client=None, prompt=input, device_prompt=input):
             "include_device_info": options.include_device_info,
             "include_bugreport": options.include_bugreport,
             "package": sanitize_metadata_text(options.package),
+            "app_log_dir": sanitize_metadata_text(options.app_log_dir),
+            "include_media": options.include_media,
             "device": sanitize_metadata_text(options.device),
             "incident_summary": sanitize_metadata_text(options.incident_summary),
             "include_protected_paths": options.include_protected_paths,
@@ -391,11 +436,35 @@ def _validate_cli_inputs(args):
         raise InvalidDeviceSelectionError(
             "Package name contains unsupported characters. Use a standard Android package id."
         )
+    if not isinstance(args.num_recent_files, int) or not 1 <= args.num_recent_files <= 100:
+        raise InvalidDeviceSelectionError("Recent-file limit must be between 1 and 100.")
+
+    app_log_dir = getattr(args, "app_log_dir", None)
+    if app_log_dir and not _is_safe_app_log_dir(app_log_dir, args.package):
+        raise InvalidDeviceSelectionError(
+            "An application log directory requires --package and an absolute path "
+            "under /sdcard/Android/data/<package>/files with safe path components."
+        )
 
 
 def _is_safe_package_name(package):
-    allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._")
-    return bool(package) and all(char in allowed for char in package)
+    return (
+        isinstance(package, str)
+        and len(package) <= 255
+        and bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", package))
+    )
+
+
+def _is_safe_app_log_dir(directory, package):
+    if not package or not _is_safe_package_name(package) or not isinstance(directory, str):
+        return False
+    root = f"/sdcard/Android/data/{package}/files/"
+    if not directory.startswith(root) or len(directory) > 1024:
+        return False
+    components = directory[len(root) :].split("/")
+    return bool(components) and all(
+        part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9._-]+", part) for part in components
+    )
 
 
 def _validate_device_constraints(options, device_profile, log_specs):

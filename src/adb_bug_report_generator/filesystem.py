@@ -19,9 +19,8 @@ class ReportPaths:
     incident_dir: Path
     report_dir: Path
     screen_recordings_dir: Path
-    qgc_logs_dir: Path
+    app_logs_dir: Path
     device_info_dir: Path
-    navsuite_log_dir: Path
     timestamp: str
 
 
@@ -37,18 +36,16 @@ def create_report_paths(output_root="incident_reports"):
         incident_dir=incident_dir,
         report_dir=report_dir,
         screen_recordings_dir=report_dir / "Screen Recordings",
-        qgc_logs_dir=report_dir / "QGC Logs",
+        app_logs_dir=report_dir / "Application Logs",
         device_info_dir=report_dir / "Device Info",
-        navsuite_log_dir=report_dir / "Navsuite Logs",
         timestamp=timestamp,
     )
 
     for path in (
         paths.report_dir,
         paths.screen_recordings_dir,
-        paths.qgc_logs_dir,
+        paths.app_logs_dir,
         paths.device_info_dir,
-        paths.navsuite_log_dir,
     ):
         path.mkdir(parents=True, exist_ok=True)
 

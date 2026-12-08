@@ -37,9 +37,31 @@ python -m adb_bug_report_generator \
   --output-dir output/qa-review
 ```
 
-Emulator collection requires `--allow-emulator`. Optional `--include-bugreport` and `--package com.example.fieldapp` request more diagnostics when supported; substitute a package you are authorized to inspect.
+Emulator collection requires `--allow-emulator`. Optional `--include-bugreport` and `--package com.example.app` request more diagnostics when supported; substitute a package you are authorized to inspect. `--package` scopes optional package, process and memory diagnostics to that package.
 
-**Privacy:** Android logs, device bugreports and package diagnostics may contain sensitive information. Do not commit actual serials, private data or workplace artifacts to this public repository.
+### Privacy-first collection defaults
+
+Default collection gathers general device diagnostics (including logcat, which may still contain sensitive information). It **does not** probe application-specific storage, enumerate photos/videos, or pull screen recordings. Package-specific diagnostics, media and application log files require explicit opt-in.
+
+```bash
+# Explicitly allow recent screen recordings in simplified mode.
+adb-bug-report-generator --simplified --include-media --incident-summary "Synthetic capture"
+
+# Also allow broad /sdcard/Pictures and /sdcard/Movies collection.
+adb-bug-report-generator --include-media --incident-summary "Authorized media capture"
+
+# Explicitly request ONE validated application log directory, tied to the package.
+adb-bug-report-generator \
+  --package com.example.app \
+  --app-log-dir /sdcard/Android/data/com.example.app/files/Logs \
+  --incident-summary "Authorized application diagnostics"
+```
+
+`--app-log-dir` must be below `/sdcard/Android/data/<package>/files/`, with safe path components and a matching `--package`. It collects recent files from that one directory only, not all application storage. Missing/unrequested optional collections are reported as skipped in `metadata.json`. Invalid paths are rejected before connecting to the device.
+
+**Migration from earlier versions:** A normal run no longer pulls media or files from previously hardcoded application folders. To reproduce those collection categories, explicitly select `--include-media` or `--package` with `--app-log-dir`. This is intentionally a breaking privacy-default change; the old implicit application directory scanning is removed.
+
+**Privacy:** Android logs, device bugreports, media, and package diagnostics may contain sensitive information. Review authorized devices and outputs before sharing. Do not commit actual serials, private data or workplace artifacts to this public repository. Sanitizing the current files does not remove references retained in historical Git commits.
 
 ## How it works
 
