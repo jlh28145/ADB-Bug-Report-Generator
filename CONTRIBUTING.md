@@ -173,4 +173,4 @@ That usually means the current environment has restricted network access. The Gi
 
 - Do not commit generated `output/` archives or raw device artifacts.
 - Prefer emulator validation for routine checks and reserve physical-device testing for targeted validation.
-- Use [tests/e2e/manual_validation_checklist.md](/home/vhinson/dev/ADB-Bug-Report-Generator/tests/e2e/manual_validation_checklist.md) when recording real-device results.
+- Use [tests/e2e/manual_validation_checklist.md](tests/e2e/manual_validation_checklist.md) when recording real-device results.

@@ -3,7 +3,7 @@ $ PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
 >   --incident-summary "demo real-device run" \
 >   --non-interactive \
 >   --include-bugreport \
->   --package ai.pdw.gcs \
+>   --package com.example.fieldapp \
 >   --output-dir output/demo-real-device
 INFO: Selected device: demo-device-001
 INFO: Detected profile: model=S6304L manufacturer=NUU android=13 sdk=33 emulator=False boot_completed=True rooted=False

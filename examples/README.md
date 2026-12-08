@@ -1,5 +1,7 @@
 # Demo Examples
 
+These public examples have application names and identifying fields sanitized. They illustrate the collection workflow, not exact unchanged field artifacts.
+
 This directory holds sanitized, documentation-friendly demo material for reviewing how the tool behaves without committing raw device artifacts.
 
 ## Included Files
@@ -42,7 +44,7 @@ PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
   --incident-summary "demo real-device run" \
   --non-interactive \
   --include-bugreport \
-  --package ai.pdw.gcs \
+  --package com.example.fieldapp \
   --output-dir output/demo-real-device
 ```
 
@@ -51,12 +53,12 @@ PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
 Validated non-root examples captured during manual review:
 
 - `PANASONIC FZ-S1` on Android `11` / SDK `30`
-  - package diagnostics succeeded for `ai.pdw.gcs`
+  - package diagnostics succeeded for `com.example.fieldapp`
   - broad media and app-log collection was populated
   - `bugreport.zip` completed successfully
 - `NUU S6304L` on Android `13` / SDK `33`
-  - package diagnostics succeeded for `ai.pdw.gcs`
+  - package diagnostics succeeded for `com.example.fieldapp`
   - diagnostics and `bugreport.zip` completed successfully
   - no matching app/media directories were present, so the archive was diagnostics-focused
 
-These examples are summarized from the documented validation notes in [tests/e2e/manual_validation_checklist.md](/home/vhinson/dev/ADB-Bug-Report-Generator/tests/e2e/manual_validation_checklist.md).
+These examples are summarized from the documented validation notes in [tests/e2e/manual_validation_checklist.md](../tests/e2e/manual_validation_checklist.md).
