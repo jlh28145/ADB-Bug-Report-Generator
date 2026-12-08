@@ -17,9 +17,8 @@ def test_create_report_paths_creates_expected_directories(tmp_path):
     assert paths.incident_dir.exists()
     assert paths.report_dir.exists()
     assert paths.screen_recordings_dir.exists()
-    assert paths.qgc_logs_dir.exists()
+    assert paths.app_logs_dir.exists()
     assert paths.device_info_dir.exists()
-    assert paths.navsuite_log_dir.exists()
 
 
 def test_create_zip_archive_writes_metadata_and_files(tmp_path):
