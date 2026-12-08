@@ -28,7 +28,7 @@
     "include_logcat": true,
     "include_device_info": true,
     "include_bugreport": true,
-    "package": "ai.pdw.gcs",
+    "package": "com.example.fieldapp",
     "include_protected_paths": false,
     "non_interactive": true,
     "fail_on_partial": false,
@@ -63,7 +63,7 @@
       "name": "package_diagnostics",
       "status": "collected",
       "path": "output/demo-real-device/report_2026-03-31_09-52-13/Device Info/package_diagnostics.txt",
-      "detail": "Collected package diagnostics for ai.pdw.gcs."
+      "detail": "Collected package diagnostics for com.example.fieldapp."
     },
     {
       "name": "protected_path_diagnostics",
