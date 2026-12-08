@@ -1,261 +1,88 @@
 # ADB Bug Report Generator
 
-## Overview
+**Repeatable Android diagnostics for QA and field issue investigation.**
 
-ADB Bug Report Generator is a CLI-driven Android diagnostics utility for collecting troubleshooting artifacts from connected devices with ADB and packaging them into a predictable archive.
+A Python CLI that profiles a connected Android device, collects supported troubleshooting artifacts, records skipped or degraded collectors, and packages the results with a run summary and machine-readable metadata. Its purpose is to make field investigations reproducible, not merely collect a folder of unrelated logs.
 
-It is built for repeatable debugging workflows where the goal is not just "grab some logs," but:
+## What this demonstrates
 
-* detect what kind of device is connected
-* collect the artifacts that make sense for that device
-* explain what was skipped, failed, or degraded
-* preserve metadata so the run is reviewable later
+- Device-aware ADB collection, Android/SDK detection, and compatibility-aware commands
+- Explicit skipped, failed and degraded outcomes instead of silently ignoring limitations
+- Timestamped evidence ZIPs with `metadata.json`, `run_summary.txt`, and collected artifacts
+- Unit tests, simulated-ADB integration tests, GitHub Actions, and opt-in emulator verification
+- Practical non-root behavior, privacy-sensitive evidence handling and defensive failures
 
----
+## Quick start
 
-## Why This Repo Matters
+**Prerequisites:** Python 3.10+, Git, Android Platform Tools (`adb` on your PATH), and an authorized device with USB debugging enabled or a running emulator.
 
-This project demonstrates practical system-level QA automation for Android-based workflows.
-
-It is not just a wrapper around `adb`. It shows how to build a diagnostics tool that:
-
-* profiles a target device before collection
-* adapts to compatibility constraints instead of failing blindly
-* records skipped, failed, and degraded steps explicitly
-* produces reviewable output with structured metadata
-* enforces quality through linting, tests, coverage, packaging, and CI
-
-For reviewers, this repo demonstrates:
-
-* Python automation design
-* CLI workflow design
-* Android / ADB-based diagnostics
-* compatibility-aware system testing
-* failure handling and degraded-mode behavior
-* CI/CD and test strategy discipline
-
----
-
-## Key Capabilities
-
-* explicit connected-device discovery and targeting
-* startup device profiling (Android version, SDK, emulator state, root availability, shell support)
-* compatibility-aware collection with explicit skip and degradation reporting
-* diagnostics capture (logcat, device info, storage, network, battery, activity/event state, optional package data)
-* structured output with `metadata.json`, `run_summary.txt`, and timestamped archive packaging
-* quality enforcement through linting, testing, coverage, packaging checks, and GitHub Actions
-
----
-
-## Quick Start
-
-Use `adb devices` to find your target device serial.
-
+```bash
+git clone https://github.com/jlh28145/ADB-Bug-Report-Generator.git
+cd ADB-Bug-Report-Generator
 python3 -m venv .venv
 source .venv/bin/activate
-.venv/bin/pip install -r requirements.txt
+python -m pip install -e .
 
-PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator --help
+adb devices
+python -m adb_bug_report_generator --help
+```
 
-Example run:
+When `adb devices` shows a target, replace `DEVICE_SERIAL` with its actual identifier:
 
-PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
---device DEVICE_SERIAL \
---incident-summary "Field issue review" \
---non-interactive \
---output-dir output/basic-review
+```bash
+python -m adb_bug_report_generator \
+  --device DEVICE_SERIAL \
+  --incident-summary "QA reproduction review" \
+  --non-interactive \
+  --output-dir output/qa-review
+```
 
----
+Emulator collection requires `--allow-emulator`. Optional `--include-bugreport` and `--package com.example.fieldapp` request more diagnostics when supported; substitute a package you are authorized to inspect.
 
-## CLI Examples
+**Privacy:** Android logs, device bugreports and package diagnostics may contain sensitive information. Do not commit actual serials, private data or workplace artifacts to this public repository.
 
-Basic physical-device run:
+## How it works
 
-PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
---device DEVICE_SERIAL \
---incident-summary "Field issue reproduction review" \
---non-interactive \
---output-dir output/basic-review
+| Stage | Behavior |
+|---|---|
+| Discover | Select an authorized device, then inspect Android version, root/emulator state and command capabilities |
+| Collect | Gather compatible logcat, device, CPU, network, battery and optional package/bugreport data |
+| Record | Explain failures, unsupported commands, skipped collectors and partial outcomes |
+| Package | Produce a ZIP containing captured artifacts, `metadata.json` and `run_summary.txt` |
 
-Full review with package diagnostics and Android-generated bugreport:
+[Example output](examples/sample_terminal_output.txt) · [Archive tree](examples/sample_archive_tree.txt) · [Metadata](examples/sample_metadata.json) · [Run summary](examples/sample_run_summary.txt)
 
-PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
---device DEVICE_SERIAL \
---incident-summary "Full manual validation review" \
---non-interactive \
---include-bugreport \
---package your.package.name \
---output-dir output/full-review
+These are **sanitized illustrative artifacts**, not unmodified exports from physical devices.
 
-Emulator-targeted run:
+## Testing and verification
 
-PYTHONPATH=src .venv/bin/python -m adb_bug_report_generator \
---device emulator-5554 \
---allow-emulator \
---incident-summary "Emulator smoke validation" \
---non-interactive \
---output-dir output/emulator-review
+The repository provides unit tests for ADB and collector behavior, integration tests with simulated device responses, and an opt-in emulator smoke test. Historical manual notes cover non-root Android 11 and 13 devices; identifying serials and application-specific details should not be part of a public example.
 
+```bash
+python -m pip install -e ".[dev]"
+make lint
+make test
+make typecheck
+make build
+```
 
----
+Optional emulator smoke validation:
 
-## Example Output
+```bash
+ADB_RUN_EMULATOR_SMOKE=1 ADB_EMULATOR_SERIAL=emulator-5554 \
+  pytest tests/e2e/test_emulator_smoke.py -q
+```
 
-output/
-QA_bug_report_20260401_101530.zip
-run_summary.txt
-metadata.json
-bugreport.zip
-Device Info/
-logcat.txt
-device_info.txt
-battery_info.txt
-network_config.txt
+[Live CI results](https://github.com/jlh28145/ADB-Bug-Report-Generator/actions) · [Manual validation](tests/e2e/manual_validation_checklist.md) · [Contributor guide](CONTRIBUTING.md)
 
-The archive includes both collected artifacts and structured metadata so each run is reviewable, including skipped or degraded steps.
+## Architecture and limits
 
----
+- `cli.py`: interface, explicit target selection and error handling
+- `adb.py`: ADB commands, timeouts and transport failures
+- `compatibility.py`: device profile and capability decisions
+- `collector.py`: collection orchestration and outcome recording
+- `filesystem.py`: report structure and archive generation
 
-## Test Strategy
+**Known limits:** Rooted-device validation is not established, Android/vendor builds expose different diagnostics, and emulator checks do not replace real hardware. The utility is not a managed device lab or an artifact-retention service.
 
-This repo follows a pragmatic test pyramid:
-
-* Unit tests: collector logic, compatibility decisions, filesystem behavior
-* Integration tests: CLI orchestration and ADB interaction simulation
-* End-to-end (opt-in): emulator-backed smoke validation
-* Manual validation: real-device verification
-
-GitHub Actions enforces:
-
-* Ruff linting
-* Black formatting checks
-* pytest execution
-* coverage threshold (70%+)
-* package build validation
-* import validation
-* pre-commit hooks
-
----
-
-## Validation Coverage
-
-### Emulator Testing
-
-Opt-in emulator smoke test:
-
-ADB_RUN_EMULATOR_SMOKE=1 \
-ADB_EMULATOR_SERIAL=emulator-5554 \
-.venv/bin/pytest tests/e2e/test_emulator_smoke.py -q
-
-Validates:
-
-* device targeting
-* device profiling
-* log collection
-* packaging
-
----
-
-### Real Device Support
-
-Validated on:
-
-* PANASONIC FZ-S1 (Android 11 / SDK 30)
-* NUU S6304L (Android 13 / SDK 33)
-
-Supports:
-
-* non-root diagnostics
-* package-level diagnostics
-* variability across device states
-
----
-
-## Architecture
-
-Core modules:
-
-* cli.py: CLI parsing and orchestration
-* adb.py: ADB abstraction, retries, timeouts, command handling
-* collector.py: artifact collection workflow
-* compatibility.py: device profiling and decision logic
-* filesystem.py: output generation and archive packaging
-
-High-level flow:
-
-1. Parse CLI arguments
-2. Detect and select device
-3. Build device profile
-4. Execute compatible collectors
-5. Record results and metadata
-6. Package final archive
-
----
-
-## Compatibility and Fallback Strategy
-
-The tool adapts to device constraints instead of failing blindly.
-
-Includes:
-
-* emulator vs physical detection
-* root availability detection
-* command availability checks (getprop, dumpsys, logcat, etc.)
-* fallback strategies (ifconfig → ip addr)
-* explicit skip reasons for unsupported collectors
-
-Modes:
-
-* auto: default behavior
-* strict: fail early
-* permissive: prefer degraded execution
-
----
-
-## Failure Handling
-
-Explicit failure handling includes:
-
-* missing adb
-* no connected devices
-* unauthorized/offline devices
-* invalid selections
-* emulator boot incomplete
-* root-required constraints
-* partial failure detection
-
-Exit codes:
-
-* 0: success
-* 2: partial failure (--fail-on-partial)
-* 3–8: specific failure conditions
-
----
-
-## Sensitive Data
-
-Generated artifacts may contain:
-
-* device state
-* logs
-* application data
-
-Safeguards:
-
-* opt-in bugreport collection
-* opt-in protected-path diagnostics
-* metadata sanitization
-* filename sanitization
-
-Treat outputs as sensitive.
-
----
-
-## Current Limitations and Tradeoffs
-
-* rooted-device validation not yet implemented
-* device outputs vary based on available data
-* emulator coverage is intentionally minimal
-* some collectors depend on device-specific shell behavior
-
-This project focuses on practical diagnostics automation, not full device lab orchestration.
+For test-plan publication, immutable execution records and release-readiness evaluations, see [QE Platform](https://github.com/jlh28145/qe-platform).
