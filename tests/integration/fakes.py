@@ -29,7 +29,7 @@ class FakeADBClient:
         responses = {
             "test -d /sdcard/Android/data/com.example.app/files/Logs && echo exists": "exists",
             "ls -t /sdcard/Android/data/com.example.app/files/Logs | head -n 2": (
-                "app-log-001.txt\\napp-log-002.txt"
+                "app-log-001.txt\napp-log-002.txt"
             ),
             "getprop ro.product.model": "Pixel 8",
             "getprop ro.product.manufacturer": "Google",
