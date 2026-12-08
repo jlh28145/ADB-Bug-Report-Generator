@@ -54,7 +54,7 @@ adb -s emulator-5554 shell getprop sys.boot_completed
 
 The second command should return `1` before the smoke test is started.
 
-For contributor-focused setup and troubleshooting, see [CONTRIBUTING.md](/home/vhinson/dev/ADB-Bug-Report-Generator/CONTRIBUTING.md).
+For contributor-focused setup and troubleshooting, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Collector Notes
 
