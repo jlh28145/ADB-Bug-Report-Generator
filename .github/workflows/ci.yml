@@ -34,9 +34,6 @@ jobs:
 
       - name: Run pre-commit hooks
         run: pre-commit run --all-files
-      - name: Show pre-commit formatter patch when hooks modify source
-        if: failure()
-        run: git diff -- src tests
 
       - name: Run tests with coverage
         run: |
