@@ -158,7 +158,7 @@ def _safe_remote_entry(name):
         and 0 < len(name) <= 255
         and name not in {".", ".."}
         and "/" not in name
-        and "\\\\" not in name
+        and "\\" not in name
         and not any(ord(char) < 32 or ord(char) == 127 for char in name)
     )
 
