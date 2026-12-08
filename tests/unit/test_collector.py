@@ -56,7 +56,7 @@ def test_select_device_reprompts_until_valid_choice():
 
 
 def test_recent_file_commands_require_explicit_opt_in():
-    assert build_recent_file_commands() == ()
+    assert build_recent_file_commands() == []
     path = "/sdcard/Android/data/com.example.app/files/Logs"
     commands = build_recent_file_commands([path])
 
