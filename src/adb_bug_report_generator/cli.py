@@ -449,8 +449,10 @@ def _validate_cli_inputs(args):
 
 
 def _is_safe_package_name(package):
-    return isinstance(package, str) and len(package) <= 255 and bool(
-        re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", package)
+    return (
+        isinstance(package, str)
+        and len(package) <= 255
+        and bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+", package))
     )
 
 
@@ -460,10 +462,9 @@ def _is_safe_app_log_dir(directory, package):
     root = f"/sdcard/Android/data/{package}/files/"
     if not directory.startswith(root) or len(directory) > 1024:
         return False
-    components = directory[len(root):].split("/")
+    components = directory[len(root) :].split("/")
     return bool(components) and all(
-        part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9._-]+", part)
-        for part in components
+        part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9._-]+", part) for part in components
     )
 
 
