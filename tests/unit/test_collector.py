@@ -55,13 +55,16 @@ def test_select_device_reprompts_until_valid_choice():
     ]
 
 
-def test_build_recent_file_commands_includes_application_logs():
-    commands = build_recent_file_commands(["/sdcard/Android/data/example/files/PDW_GCS"])
+def test_recent_file_commands_require_explicit_opt_in():
+    assert build_recent_file_commands() == ()
+    path = "/sdcard/Android/data/com.example.app/files/Logs"
+    commands = build_recent_file_commands([path])
 
-    assert (
-        "/sdcard/Android/data/example/files/PDW_GCS/Logs/ConsoleLogs",
-        "ls -t /sdcard/Android/data/example/files/PDW_GCS/Logs/ConsoleLogs",
-    ) in commands
+    assert commands == [(path, f"ls -t {path}")]
+    assert not any("/sdcard/Movies" in directory for directory, _ in commands)
+    assert build_recent_file_commands(include_media=True) == [
+        ("/sdcard/Movies", "ls -t /sdcard/Movies | grep '^screen-'")
+    ]
 
 
 def test_filter_log_specs_can_disable_logcat_only():
@@ -132,7 +135,7 @@ def test_evaluate_requested_collectors_reports_unsupported_requirements():
 
     unsupported = evaluate_requested_collectors(options, profile, filter_log_specs(options))
 
-    assert any(item["name"] == "meminfo_pdw_gcs" for item in unsupported)
+    assert not any(item["name"].startswith("meminfo_") for item in unsupported)
     assert any(item["name"] == "bugreport" for item in unsupported)
     assert any(item["name"] == "package_diagnostics" for item in unsupported)
 
