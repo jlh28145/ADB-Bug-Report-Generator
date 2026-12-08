@@ -2,6 +2,7 @@
 
 import json
 import logging
+import pytest
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -33,6 +34,8 @@ def build_args(tmp_path, **overrides):
         "include_device_info": True,
         "include_bugreport": False,
         "package": None,
+        "app_log_dir": None,
+        "include_media": False,
         "incident_summary": None,
         "include_protected_paths": False,
         "non_interactive": False,
@@ -64,8 +67,8 @@ def test_run_creates_zip_archive_with_expected_artifacts(tmp_path):
         archive_names = set(archive.namelist())
         assert "Device Info/logcat.txt" in archive_names
         assert "Device Info/device_info.txt" in archive_names
-        assert "Navsuite Logs/navsuite.log" in archive_names
-        assert "Screen Recordings/screen-001.mp4" in archive_names
+        assert not any("Application Logs/" in name for name in archive_names)
+        assert not any("Screen Recordings/" in name for name in archive_names)
         assert "metadata.json" in archive_names
         assert "run_summary.txt" in archive_names
 
@@ -75,10 +78,25 @@ def test_run_creates_zip_archive_with_expected_artifacts(tmp_path):
         assert metadata["device_profile"]["model"] == "Pixel 8"
         assert metadata["device_profile"]["android_version"] == "14"
         assert metadata["device_profile"]["is_emulator"] is True
+        assert metadata["selected_options"]["include_media"] is False
+        assert metadata["device_profile"]["accessible_paths"] == []
+        assert any(
+            item["name"] == "media_collection" and item["status"] == "skipped"
+            for item in metadata["artifacts"]
+        )
+        assert any(
+            item["name"] == "application_logs" and item["status"] == "skipped"
+            for item in metadata["artifacts"]
+        )
+    assert fake_client.pulled == []
+    assert not any(
+        "/sdcard/Movies" in command or "/sdcard/Android/data" in command
+        for command in fake_client.shell_commands
+    )
 
 
 def test_run_still_creates_archive_when_one_pull_fails(tmp_path):
-    args = build_args(tmp_path)
+    args = build_args(tmp_path, include_media=True)
     logger = logging.getLogger("test_cli_partial_failure")
     fake_client = PartiallyFailingADBClient()
 
@@ -106,7 +124,7 @@ def test_run_still_creates_archive_when_one_pull_fails(tmp_path):
 
 
 def test_run_includes_bugreport_when_requested(tmp_path):
-    args = build_args(tmp_path, simplified=False, include_bugreport=True)
+    args = build_args(tmp_path, simplified=False, include_bugreport=True, include_media=True)
     logger = logging.getLogger("test_cli_bugreport")
     fake_client = FakeADBClient()
 
@@ -259,6 +277,89 @@ def test_run_can_disable_logcat_and_device_info_collection(tmp_path):
             item for item in metadata["artifacts"] if item["name"] == "diagnostics"
         )
         assert diagnostics_result["status"] == "skipped"
+
+
+def test_explicit_media_opt_in_collects_screen_recordings(tmp_path):
+    args = build_args(tmp_path, include_media=True)
+    fake_client = FakeADBClient()
+    exit_code = run(
+        args,
+        logging.getLogger("test_media_opt_in"),
+        client=fake_client,
+        prompt=lambda _: "synthetic media test",
+    )
+
+    assert exit_code == 0
+    assert any(remote.endswith("screen-001.mp4") for remote, _, _ in fake_client.pulled)
+    assert not any(remote.endswith("photo-001.jpg") for remote, _, _ in fake_client.pulled)
+
+
+def test_explicit_application_log_dir_collects_only_requested_files(tmp_path):
+    directory = "/sdcard/Android/data/com.example.app/files/Logs"
+    args = build_args(tmp_path, package="com.example.app", app_log_dir=directory)
+    fake_client = FakeADBClient()
+    exit_code = run(
+        args,
+        logging.getLogger("test_app_log_opt_in"),
+        client=fake_client,
+        prompt=lambda _: "synthetic app log test",
+    )
+
+    assert exit_code == 0
+    assert {remote for remote, _, _ in fake_client.pulled} == {
+        directory + "/app-log-001.txt",
+        directory + "/app-log-002.txt",
+    }
+    with ZipFile(next((tmp_path / "output").glob("QA_bug_report_*.zip"))) as archive:
+        assert "Application Logs/app-log-001.txt" in archive.namelist()
+
+
+@pytest.mark.parametrize(
+    "package,directory",
+    [
+        (None, "/sdcard/Android/data/com.example.app/files/Logs"),
+        ("com.example.app", "/sdcard/Android/data/com.example.other/files/Logs"),
+        ("com.example.app", "/sdcard/Android/data/com.example.app/files/../secrets"),
+        ("com.example.app", "/sdcard/Android/data/com.example.app/files/Logs;rm"),
+        ("com.example.app", "/sdcard/Android/data/com.example.app/files/Logs/"),
+        ("com.example.app", "/sdcard/Movies"),
+    ],
+)
+def test_invalid_app_log_dirs_are_rejected_without_device_io(tmp_path, package, directory):
+    args = build_args(tmp_path, package=package, app_log_dir=directory)
+    fake_client = FakeADBClient()
+    result = main(
+        args=args,
+        client=fake_client,
+        logger=logging.getLogger("test_reject_app_log_dir"),
+        prompt=lambda _: "unused",
+    )
+    assert result == 8
+    assert fake_client.shell_commands == []
+
+
+def test_unsafe_remote_media_listing_cannot_escape_requested_directory(tmp_path):
+    class UnsafeListingClient(FakeADBClient):
+        def shell_text(self, command, device=None):
+            if command.startswith("ls -t /sdcard/Movies"):
+                return "../secret\\nscreen-001.mp4"
+            return super().shell_text(command, device=device)
+
+    args = build_args(tmp_path, include_media=True)
+    fake_client = UnsafeListingClient()
+    assert run(
+        args,
+        logging.getLogger("test_reject_remote_listing"),
+        client=fake_client,
+        prompt=lambda _: "unsafe remote filename",
+    ) == 0
+    assert all("secret" not in remote for remote, _, _ in fake_client.pulled)
+    with ZipFile(next((tmp_path / "output").glob("QA_bug_report_*.zip"))) as archive:
+        metadata = json.loads(archive.read("metadata.json"))
+        assert any(
+            item["name"] == "pull:invalid_entry" and item["status"] == "skipped"
+            for item in metadata["artifacts"]
+        )
 
 
 def test_run_collects_optional_package_diagnostics(tmp_path):
@@ -447,7 +548,7 @@ def test_main_fails_in_non_interactive_mode_without_device_choice(tmp_path, capl
 
 
 def test_run_returns_error_code_when_fail_on_partial_is_enabled(tmp_path):
-    args = build_args(tmp_path, fail_on_partial=True)
+    args = build_args(tmp_path, fail_on_partial=True, include_media=True)
     logger = logging.getLogger("test_cli_fail_on_partial")
     fake_client = PartiallyFailingADBClient()
 
