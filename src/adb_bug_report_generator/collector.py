@@ -12,11 +12,6 @@ DIRECTORIES_TO_PULL = [
     "/sdcard/Movies",
 ]
 
-APPLICATION_DIRECTORIES = [
-    "/sdcard/Android/data/org.mavlink.qgroundcontrol/files/PDW_GCS",
-    "/sdcard/Android/data/ai.pdw.gcs/files/PDW_GCS",
-]
-
 ROOT_DIAGNOSTIC_COMMANDS = (
     ("protected_paths", "su -c 'ls -ld /data/anr /data/tombstones 2>/dev/null'"),
     ("recent_anr_files", "su -c 'ls -t /data/anr 2>/dev/null | head -n 5'"),
@@ -26,13 +21,6 @@ ROOT_DIAGNOSTIC_COMMANDS = (
 LOG_SPECS = (
     ("logcat", "logcat.txt", ("logcat -d",), "logcat"),
     ("device_info", "device_info.txt", ("getprop", "dumpsys window"), "getprop_or_dumpsys"),
-    ("meminfo_pdw_gcs", "meminfo_pdw_gcs.txt", ("dumpsys meminfo ai.pdw.gcs",), "dumpsys"),
-    (
-        "meminfo_qgroundcontrol",
-        "meminfo_qgroundcontrol.txt",
-        ("dumpsys meminfo org.mavlink.qgroundcontrol",),
-        "dumpsys",
-    ),
     ("cpu_usage", "cpu_usage.txt", ("top -n 1",), "top"),
     ("network_stats", "network_stats.txt", ("dumpsys netstats",), "dumpsys"),
     ("network_config", "network_config.txt", ("ifconfig", "ip addr"), "ifconfig_or_ip"),
@@ -88,6 +76,8 @@ class CollectionOptions:
     device: str | None = None
     incident_summary: str | None = None
     include_protected_paths: bool = False
+    include_media: bool = False
+    app_log_dir: str | None = None
     non_interactive: bool = False
     fail_on_partial: bool = False
     timeout: float | None = None
@@ -139,27 +129,38 @@ def select_device(devices, prompt=input, output=None):
         output("Invalid choice. Please try again.")
 
 
-def get_application_directories(client, device):
-    """Check which application directories exist on the target device."""
+def get_application_directories(client, device, requested=()):
+    """Probe only explicitly requested, previously validated application paths."""
     existing_dirs = []
-    for dir_path in APPLICATION_DIRECTORIES:
-        result = _shell_result(client, f"test -d '{dir_path}' && echo exists", device)
+    for directory in requested:
+        result = _shell_result(
+            client, f"test -d {shlex.quote(directory)} && echo exists", device
+        )
         if result == "exists":
-            existing_dirs.append(dir_path)
+            existing_dirs.append(directory)
     return existing_dirs
 
 
-def build_recent_file_commands(app_directories):
-    """Return the list of recent-file collection commands."""
-    commands = [
-        ("/sdcard/Movies", "ls -t /sdcard/Movies | grep '^screen-'"),
-        ("/sdcard/Documents/Navsuite", "ls -t /sdcard/Documents/Navsuite"),
-    ]
-
-    for app_dir in app_directories:
-        commands.append((f"{app_dir}/Logs/ConsoleLogs", f"ls -t {app_dir}/Logs/ConsoleLogs"))
-
+def build_recent_file_commands(app_directories=(), include_media=False):
+    """Build narrowly scoped recent-file queries only after explicit opt-in."""
+    commands = []
+    if include_media:
+        commands.append(("/sdcard/Movies", "ls -t /sdcard/Movies | grep '^screen-'"))
+    for directory in app_directories:
+        commands.append((directory, f"ls -t {shlex.quote(directory)}"))
     return commands
+
+
+def _safe_remote_entry(name):
+    """Reject traversal and malformed remote names before any ADB pull."""
+    return (
+        isinstance(name, str)
+        and 0 < len(name) <= 255
+        and name not in {".", ".."}
+        and "/" not in name
+        and "\\\\" not in name
+        and not any(ord(char) < 32 or ord(char) == 127 for char in name)
+    )
 
 
 def pull_directory(client, directory, dest_dir, device, output=None):
@@ -169,19 +170,24 @@ def pull_directory(client, directory, dest_dir, device, output=None):
     local_dir.mkdir(parents=True, exist_ok=True)
     results = []
 
-    items = _shell_result(client, f"ls -p {directory}", device)
+    items = _shell_result(client, f"ls -p {shlex.quote(directory)}", device)
     if not items:
         output(f"No items found in {directory}")
         return results
 
     for item in items.splitlines():
-        if ".thumbnails" in item:
+        name = item.rstrip("/")
+        if name == ".thumbnails" or (directory == "/sdcard/Movies" and name.startswith("screen-")):
             continue
-        if directory == "/sdcard/Movies" and item.startswith("screen-"):
+        if not _safe_remote_entry(name):
+            results.append(
+                ArtifactResult(name="pull:invalid_entry", status="skipped",
+                               detail="Unsafe remote directory entry was ignored.")
+            )
             continue
 
-        item_path = f"{directory}/{item.rstrip('/')}"
-        safe_name = sanitize_filename_component(item.rstrip("/"))
+        item_path = f"{directory}/{name}"
+        safe_name = sanitize_filename_component(name)
         local_path = local_dir / safe_name
         try:
             client.pull_file(item_path, local_path, device=device)
@@ -220,17 +226,19 @@ def pull_recent_files(
         return results
 
     for recent_file in recent_files.splitlines():
+        if not _safe_remote_entry(recent_file):
+            results.append(
+                ArtifactResult(name="pull:invalid_entry", status="skipped",
+                               detail="Unsafe recent-file entry was ignored.")
+            )
+            continue
         safe_filename = sanitize_filename_component(recent_file)
         file_path = f"{directory}/{recent_file}"
 
-        if "Movies" in directory and recent_file.startswith("screen-"):
+        if directory == "/sdcard/Movies":
             local_path = report_paths.screen_recordings_dir / safe_filename
-        elif "ConsoleLogs" in directory:
-            local_path = report_paths.qgc_logs_dir / safe_filename
-        elif "Navsuite" in directory:
-            local_path = report_paths.navsuite_log_dir / safe_filename
         else:
-            local_path = Path(dest_dir) / safe_filename
+            local_path = report_paths.app_logs_dir / safe_filename
 
         try:
             client.pull_file(file_path, local_path, device=device)
@@ -358,6 +366,10 @@ def collect_package_diagnostics(client, device, report_paths, package, device_pr
         package_pid = _shell_result(client, f"pidof {quoted_package}", device)
         if package_pid:
             sections.append(f"## pidof {package}\n{package_pid}")
+
+    memory = _shell_result(client, f"dumpsys meminfo {quoted_package}", device)
+    if memory:
+        sections.append(f"## dumpsys meminfo {package}\n{memory}")
 
     if not sections:
         detail = f"No package diagnostics returned for {package}."
