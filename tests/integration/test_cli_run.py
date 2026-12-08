@@ -348,12 +348,15 @@ def test_unsafe_remote_media_listing_cannot_escape_requested_directory(tmp_path)
 
     args = build_args(tmp_path, include_media=True)
     fake_client = UnsafeListingClient()
-    assert run(
-        args,
-        logging.getLogger("test_reject_remote_listing"),
-        client=fake_client,
-        prompt=lambda _: "unsafe remote filename",
-    ) == 0
+    assert (
+        run(
+            args,
+            logging.getLogger("test_reject_remote_listing"),
+            client=fake_client,
+            prompt=lambda _: "unsafe remote filename",
+        )
+        == 0
+    )
     assert all("secret" not in remote for remote, _, _ in fake_client.pulled)
     with ZipFile(next((tmp_path / "output").glob("QA_bug_report_*.zip"))) as archive:
         metadata = json.loads(archive.read("metadata.json"))
