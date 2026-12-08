@@ -110,8 +110,7 @@ def parse_args():
         "--include-media",
         action="store_true",
         help=(
-            "Explicitly permit recent screen recordings and (unless simplified) "
-            "broad media pulls."
+            "Explicitly permit recent screen recordings and (unless simplified) broad media pulls."
         ),
     )
     parser.add_argument(
