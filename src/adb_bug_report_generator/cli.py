@@ -109,7 +109,10 @@ def parse_args():
     parser.add_argument(
         "--include-media",
         action="store_true",
-        help="Explicitly permit recent screen recordings and (unless simplified) broad media pulls.",
+        help=(
+            "Explicitly permit recent screen recordings and (unless simplified) "
+            "broad media pulls."
+        ),
     )
     parser.add_argument(
         "--allow-emulator",
