@@ -31,9 +31,6 @@ jobs:
 
       - name: Run Black check
         run: black --check .
-      - name: Print Black formatting patch on failure
-        if: failure()
-        run: black --diff src/adb_bug_report_generator/cli.py src/adb_bug_report_generator/collector.py tests/unit/test_compatibility.py tests/integration/test_cli_run.py 2>&1
 
       - name: Run pre-commit hooks
         run: pre-commit run --all-files
